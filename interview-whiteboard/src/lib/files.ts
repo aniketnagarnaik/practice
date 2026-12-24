@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { EMPTY_DIAGRAM, EMPTY_PNG, TIMER_MS, type TimerState, type WhiteboardState } from "./types";
 
 const NOTES_FILE = "notes.txt";
@@ -9,33 +8,33 @@ const PNG_FILE = "diagram.png";
 const JSON_FILE = "diagram.json";
 const TIMER_FILE = "timer.json";
 
+function isProjectRoot(dir: string): boolean {
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { name?: string };
+    return pkg.name === "interview-whiteboard";
+  } catch {
+    return false;
+  }
+}
+
 function projectRoot(): string {
   const fromEnv = process.env.WHITEBOARD_PROJECT_ROOT?.trim() ?? "";
   if (fromEnv !== "") return path.resolve(fromEnv);
 
-  const starts: string[] = [];
-  try {
-    starts.push(path.dirname(fileURLToPath(import.meta.url)));
-  } catch {
-    // Bundled server code may not expose a usable module URL.
-  }
-  starts.push(process.cwd());
+  // Resolve from the running process, never from the module URL. Next/Turbopack
+  // rewrites import.meta.url when it bundles server code, and that value can
+  // point at the machine that compiled the route.
+  const cwd = process.cwd();
+  if (isProjectRoot(cwd)) return cwd;
 
-  for (const start of starts) {
-    let dir = start;
-    for (let i = 0; i < 8; i += 1) {
-      try {
-        const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { name?: string };
-        if (pkg.name === "interview-whiteboard") return dir;
-      } catch {
-        // Keep walking toward the filesystem root.
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
+  let dir = cwd;
+  for (let i = 0; i < 8; i += 1) {
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+    if (isProjectRoot(dir)) return dir;
   }
-  return process.cwd();
+  return cwd;
 }
 
 export function dataDir(): string {

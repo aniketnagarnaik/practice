@@ -8,33 +8,33 @@ const API_BASE = "https://api.cursor.com/v1/agents";
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const KEY_FILE = ".cursor-api-key";
 
+function isProjectRoot(dir) {
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+    return pkg?.name === "interview-whiteboard";
+  } catch {
+    return false;
+  }
+}
+
 export function projectRoot() {
   const fromEnv = process.env.WHITEBOARD_PROJECT_ROOT?.trim() ?? "";
   if (fromEnv !== "") return path.resolve(fromEnv);
 
-  const starts = [];
-  try {
-    starts.push(path.dirname(fileURLToPath(import.meta.url)));
-  } catch {
-    // Bundled routes may not expose a usable module URL.
-  }
-  starts.push(process.cwd());
+  // Resolve from the running process, never from the module URL. Next/Turbopack
+  // rewrites import.meta.url when it bundles this file, and that value can point
+  // at the machine that compiled the route.
+  const cwd = process.cwd();
+  if (isProjectRoot(cwd)) return cwd;
 
-  for (const start of starts) {
-    let dir = start;
-    for (let i = 0; i < 8; i += 1) {
-      try {
-        const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
-        if (pkg?.name === "interview-whiteboard") return dir;
-      } catch {
-        // Keep walking toward the filesystem root.
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
+  let dir = cwd;
+  for (let i = 0; i < 8; i += 1) {
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+    if (isProjectRoot(dir)) return dir;
   }
-  return process.cwd();
+  return cwd;
 }
 
 export function keyPath() {
