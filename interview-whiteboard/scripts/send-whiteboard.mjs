@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { readFile as readFileAsync } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -7,9 +8,43 @@ const API_BASE = "https://api.cursor.com/v1/agents";
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const KEY_FILE = ".cursor-api-key";
 
+export function projectRoot() {
+  const fromEnv = process.env.WHITEBOARD_PROJECT_ROOT?.trim() ?? "";
+  if (fromEnv !== "") return path.resolve(fromEnv);
+
+  const starts = [];
+  try {
+    starts.push(path.dirname(fileURLToPath(import.meta.url)));
+  } catch {
+    // Bundled routes may not expose a usable module URL.
+  }
+  starts.push(process.cwd());
+
+  for (const start of starts) {
+    let dir = start;
+    for (let i = 0; i < 8; i += 1) {
+      try {
+        const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+        if (pkg?.name === "interview-whiteboard") return dir;
+      } catch {
+        // Keep walking toward the filesystem root.
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return process.cwd();
+}
+
+export function keyPath() {
+  return path.join(projectRoot(), KEY_FILE);
+}
+
 export function dataDir() {
   const override = process.env.WHITEBOARD_DATA_DIR?.trim() ?? "";
-  return path.resolve(override !== "" ? override : path.join(process.cwd(), "whiteboard-data"));
+  if (override === "") return path.join(projectRoot(), "whiteboard-data");
+  return path.isAbsolute(override) ? override : path.resolve(projectRoot(), override);
 }
 
 export function agentId() {
@@ -20,7 +55,7 @@ export function agentId() {
 async function readRequired(name) {
   const file = path.join(dataDir(), name);
   try {
-    return await readFile(file);
+    return await readFileAsync(file);
   } catch (error) {
     if (error && error.code === "ENOENT") {
       throw new Error(`Missing ${name} in ${dataDir()}. Draw and save the board first.`);
@@ -33,12 +68,12 @@ export async function readApiKey() {
   const fromEnv = process.env.CURSOR_API_KEY?.trim() ?? "";
   if (fromEnv !== "") return fromEnv;
   try {
-    const value = (await readFile(path.join(process.cwd(), KEY_FILE), "utf8")).trim();
+    const value = (await readFileAsync(keyPath(), "utf8")).trim();
     if (value !== "") return value;
   } catch (error) {
     if (!error || error.code !== "ENOENT") throw error;
   }
-  throw new Error("Set CURSOR_API_KEY or create a .cursor-api-key file with the key.");
+  throw new Error(`Set CURSOR_API_KEY or create ${keyPath()} with the key.`);
 }
 
 function summarizeDiagram(raw) {
