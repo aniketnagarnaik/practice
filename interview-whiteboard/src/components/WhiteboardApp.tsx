@@ -54,6 +54,8 @@ export function WhiteboardApp() {
   const [scene, setScene] = useState<Scene | null>(null);
   const [timer, setTimer] = useState<TimerState>({ remainingMs: TIMER_MS, running: false });
   const [status, setStatus] = useState("Loading…");
+  const [localMode, setLocalMode] = useState(false);
+  const [sendStatus, setSendStatus] = useState("");
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const notesRef = useRef(notes);
   const timerRef = useRef(timer);
@@ -172,7 +174,14 @@ export function WhiteboardApp() {
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch("/api/state", { cache: "no-store" });
+        const [response, modeResponse] = await Promise.all([
+          fetch("/api/state", { cache: "no-store" }),
+          fetch("/api/mode", { cache: "no-store" }),
+        ]);
+        if (modeResponse.ok) {
+          const mode = (await modeResponse.json()) as { local?: boolean };
+          if (!cancelled) setLocalMode(Boolean(mode.local));
+        }
         if (!response.ok) throw new Error("load failed");
         const data = (await response.json()) as {
           notes: string;
@@ -250,6 +259,27 @@ export function WhiteboardApp() {
     markDirty();
   };
 
+  const sendToInterviewer = async () => {
+    setSendStatus("Sending…");
+    try {
+      dirtyRef.current = true;
+      await saveNowRef.current();
+      const response = await fetch("/api/send", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setSendStatus(data.error ?? "Send failed");
+        return;
+      }
+      setSendStatus("Sent");
+    } catch {
+      setSendStatus("Send failed");
+    }
+  };
+
   return (
     <div className="app">
       <header className="toolbar">
@@ -269,6 +299,12 @@ export function WhiteboardApp() {
           </button>
         </div>
         <span className="save-status">{status}</span>
+        {localMode ? (
+          <button type="button" className="send-button" onClick={() => void sendToInterviewer()} disabled={!ready}>
+            Send to interviewer
+          </button>
+        ) : null}
+        {localMode && sendStatus ? <span className="save-status">{sendStatus}</span> : null}
       </header>
       <main className="workspace">
         <section className="board" aria-label="Architecture diagram">

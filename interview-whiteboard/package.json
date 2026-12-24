@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "send": "node scripts/send-whiteboard.mjs",
+    "send:dry-run": "node scripts/send-whiteboard.mjs --dry-run"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",

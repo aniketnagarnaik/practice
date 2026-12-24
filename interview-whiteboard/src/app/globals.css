@@ -55,11 +55,17 @@ body {
 }
 
 .timer button,
-.notes button {
+.notes button,
+.send-button {
   border: 1px solid var(--line);
   background: #fff;
   padding: 6px 10px;
   cursor: pointer;
+}
+
+.send-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .timer button:disabled {

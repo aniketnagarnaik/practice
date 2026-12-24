@@ -47,3 +47,6 @@ next-env.d.ts
 # local whiteboard saves
 whiteboard-data/
 
+# local API key for npm run send
+.cursor-api-key
+
