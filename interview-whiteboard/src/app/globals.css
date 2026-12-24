@@ -1,0 +1,143 @@
+:root {
+  --bg: #f4f4f5;
+  --panel: #ffffff;
+  --text: #18181b;
+  --muted: #52525b;
+  --line: #d4d4d8;
+  --accent: #1d4ed8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.timer-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  min-width: 72px;
+}
+
+.timer button,
+.notes button,
+.send-button {
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.send-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.timer button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.save-status {
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 72px;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.board,
+.notes {
+  min-height: 0;
+  background: var(--panel);
+}
+
+.board {
+  border-right: 1px solid var(--line);
+}
+
+.board-canvas,
+.board-loading {
+  height: 100%;
+  width: 100%;
+}
+
+.board-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+}
+
+.notes label {
+  font-weight: 700;
+}
+
+.notes textarea {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: 1px solid var(--line);
+  padding: 10px;
+  font: inherit;
+  line-height: 1.4;
+}
+
+@media (max-width: 800px) {
+  .workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(360px, 1fr) 220px;
+  }
+
+  .board {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
