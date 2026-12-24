@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import "@excalidraw/excalidraw/index.css";
@@ -29,9 +29,16 @@ export function ExcalidrawBoard({
   onApi: (api: ExcalidrawImperativeAPI) => void;
   onSceneChange: () => void;
 }) {
-  const handleChange = useCallback(() => {
-    onSceneChange();
-  }, [onSceneChange]);
+  const lastSignature = useRef("");
+  const handleChange = useCallback(
+    (elements: readonly { id?: string; version?: number }[]) => {
+      const signature = elements.map((element) => `${element.id ?? ""}:${element.version ?? 0}`).join("|");
+      if (signature === lastSignature.current) return;
+      lastSignature.current = signature;
+      onSceneChange();
+    },
+    [onSceneChange],
+  );
 
   return (
     <div className="board-canvas">

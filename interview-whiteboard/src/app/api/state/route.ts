@@ -1,4 +1,4 @@
-import { requireIdentity } from "../../../../cursor/identity";
+import { requireHostedIdentity } from "@/lib/auth";
 import {
   MAX_DIAGRAM_JSON_CHARS,
   MAX_NOTES_CHARS,
@@ -13,8 +13,8 @@ import {
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
+  const denied = await requireHostedIdentity(request);
+  if (denied) return denied;
   const state = await readState();
   return Response.json(
     {
@@ -28,8 +28,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
+  const denied = await requireHostedIdentity(request);
+  if (denied) return denied;
   if (!allowStateChange(request)) {
     return Response.json({ error: "forbidden" }, { status: 403, headers: noStoreHeaders("application/json") });
   }

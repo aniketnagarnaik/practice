@@ -1,37 +1,22 @@
-import { sql } from "./db";
+import { hostedMode, sql } from "./db";
+import { readFileState, writeFileState } from "./files";
+import {
+  EMPTY_DIAGRAM,
+  EMPTY_PNG,
+  TIMER_MS,
+  type TimerState,
+  type WhiteboardState,
+} from "./types";
 
-export const TIMER_MS = 45 * 60 * 1000;
-export const MAX_NOTES_CHARS = 200_000;
-export const MAX_DIAGRAM_JSON_CHARS = 5_000_000;
-export const MAX_PNG_BYTES = 8_000_000;
-
-export const EMPTY_DIAGRAM = {
-  type: "excalidraw",
-  version: 2,
-  source: "interview-whiteboard",
-  elements: [] as unknown[],
-  appState: {},
-  files: {},
-};
-
-// 1x1 white PNG used until the first diagram export is saved.
-export const EMPTY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-export type TimerState = {
-  remainingMs: number;
-  running: boolean;
-};
-
-export type WhiteboardState = {
-  notes: string;
-  diagram: unknown;
-  png: Buffer;
-  timer: TimerState;
-  updatedAt: string;
-};
+export {
+  EMPTY_DIAGRAM,
+  EMPTY_PNG,
+  MAX_DIAGRAM_JSON_CHARS,
+  MAX_NOTES_CHARS,
+  MAX_PNG_BYTES,
+  TIMER_MS,
+} from "./types";
+export type { TimerState, WhiteboardState } from "./types";
 
 type StateRow = {
   notes: string;
@@ -57,7 +42,7 @@ function remainingNow(row: StateRow): number {
   return Math.max(0, stored - elapsed);
 }
 
-export async function readState(): Promise<WhiteboardState> {
+async function readPostgresState(): Promise<WhiteboardState> {
   const rows = await sql<StateRow>(
     `select notes, diagram_json, diagram_png, timer_remaining_ms, timer_running, timer_updated_at, updated_at
      from whiteboard_state where id = 1`,
@@ -85,7 +70,7 @@ export async function readState(): Promise<WhiteboardState> {
   };
 }
 
-export async function writeState(input: {
+async function writePostgresState(input: {
   notes: string;
   diagram: unknown;
   png: Buffer;
@@ -111,6 +96,30 @@ export async function writeState(input: {
       input.timer.running,
     ],
   );
+}
+
+export async function readState(): Promise<WhiteboardState> {
+  if (hostedMode()) return readPostgresState();
+  if ((process.env.CURSOR_APP_ID?.trim() ?? "") !== "") {
+    throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
+  }
+  return readFileState();
+}
+
+export async function writeState(input: {
+  notes: string;
+  diagram: unknown;
+  png: Buffer;
+  timer: TimerState;
+}): Promise<void> {
+  if (hostedMode()) {
+    await writePostgresState(input);
+    return;
+  }
+  if ((process.env.CURSOR_APP_ID?.trim() ?? "") !== "") {
+    throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
+  }
+  await writeFileState(input);
 }
 
 export function noStoreHeaders(contentType: string): HeadersInit {

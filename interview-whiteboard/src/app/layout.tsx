@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Interview whiteboard",
-  description: "System design mock interview board with notes and a 45-minute timer.",
+  description: "Drawing board, notes, and a 45-minute timer.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

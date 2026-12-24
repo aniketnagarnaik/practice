@@ -43,3 +43,7 @@ next-env.d.ts
 
 # local PGlite data
 .pglite/
+
+# local whiteboard saves
+whiteboard-data/
+
