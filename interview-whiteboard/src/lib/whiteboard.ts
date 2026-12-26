@@ -1,3 +1,4 @@
+import { normalizeTranscript } from "../../scripts/transcript.mjs";
 import { hostedMode, sql } from "./db";
 import { readFileState, writeFileState } from "./files";
 import {
@@ -5,6 +6,7 @@ import {
   EMPTY_PNG,
   TIMER_MS,
   type TimerState,
+  type TranscriptEntry,
   type WhiteboardState,
 } from "./types";
 
@@ -16,7 +18,15 @@ export {
   MAX_PNG_BYTES,
   TIMER_MS,
 } from "./types";
-export type { TimerState, WhiteboardState } from "./types";
+export type { TimerState, TranscriptEntry, WhiteboardState } from "./types";
+
+type WriteInput = {
+  notes: string;
+  diagram: unknown;
+  png: Buffer;
+  timer: TimerState;
+  transcript?: TranscriptEntry[];
+};
 
 type StateRow = {
   notes: string;
@@ -25,6 +35,7 @@ type StateRow = {
   timer_remaining_ms: number;
   timer_running: boolean;
   timer_updated_at: Date | string;
+  transcript_json: unknown;
   updated_at: Date | string;
 };
 
@@ -44,7 +55,8 @@ function remainingNow(row: StateRow): number {
 
 async function readPostgresState(): Promise<WhiteboardState> {
   const rows = await sql<StateRow>(
-    `select notes, diagram_json, diagram_png, timer_remaining_ms, timer_running, timer_updated_at, updated_at
+    `select notes, diagram_json, diagram_png, timer_remaining_ms, timer_running, timer_updated_at,
+            transcript_json, updated_at
      from whiteboard_state where id = 1`,
   );
   const row = rows[0];
@@ -54,6 +66,7 @@ async function readPostgresState(): Promise<WhiteboardState> {
       diagram: EMPTY_DIAGRAM,
       png: EMPTY_PNG,
       timer: { remainingMs: TIMER_MS, running: false },
+      transcript: [],
       updatedAt: new Date(0).toISOString(),
     };
   }
@@ -66,20 +79,19 @@ async function readPostgresState(): Promise<WhiteboardState> {
       remainingMs,
       running: Boolean(row.timer_running) && remainingMs > 0,
     },
+    transcript: normalizeTranscript(row.transcript_json) ?? [],
     updatedAt: new Date(row.updated_at).toISOString(),
   };
 }
 
-async function writePostgresState(input: {
-  notes: string;
-  diagram: unknown;
-  png: Buffer;
-  timer: TimerState;
-}): Promise<void> {
+async function writePostgresState(input: WriteInput): Promise<void> {
+  // A null transcript ($6) keeps the stored one, so a tab loaded before the
+  // transcript existed cannot wipe it.
   await sql(
     `insert into whiteboard_state (
-       id, notes, diagram_json, diagram_png, timer_remaining_ms, timer_running, timer_updated_at, updated_at
-     ) values (1, $1, $2::jsonb, $3, $4, $5, now(), now())
+       id, notes, diagram_json, diagram_png, timer_remaining_ms, timer_running, timer_updated_at,
+       transcript_json, updated_at
+     ) values (1, $1, $2::jsonb, $3, $4, $5, now(), coalesce($6::jsonb, '[]'::jsonb), now())
      on conflict (id) do update set
        notes = excluded.notes,
        diagram_json = excluded.diagram_json,
@@ -87,6 +99,7 @@ async function writePostgresState(input: {
        timer_remaining_ms = excluded.timer_remaining_ms,
        timer_running = excluded.timer_running,
        timer_updated_at = excluded.timer_updated_at,
+       transcript_json = coalesce($6::jsonb, whiteboard_state.transcript_json),
        updated_at = excluded.updated_at`,
     [
       input.notes,
@@ -94,6 +107,7 @@ async function writePostgresState(input: {
       input.png,
       input.timer.remainingMs,
       input.timer.running,
+      input.transcript ? JSON.stringify(input.transcript) : null,
     ],
   );
 }
@@ -106,12 +120,7 @@ export async function readState(): Promise<WhiteboardState> {
   return readFileState();
 }
 
-export async function writeState(input: {
-  notes: string;
-  diagram: unknown;
-  png: Buffer;
-  timer: TimerState;
-}): Promise<void> {
+export async function writeState(input: WriteInput): Promise<void> {
   if (hostedMode()) {
     await writePostgresState(input);
     return;

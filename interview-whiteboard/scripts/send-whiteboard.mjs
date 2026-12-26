@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { readFile as readFileAsync } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { formatTranscript, normalizeTranscript, splitForSend } from "./transcript.mjs";
 
 const DEFAULT_AGENT_ID = "bc-2b252675-7032-4478-8b6e-664d2820a3d5";
 const API_BASE = "https://api.cursor.com/v1/agents";
@@ -134,6 +135,41 @@ export async function buildRequest() {
   };
 }
 
+export async function buildTranscriptRequests() {
+  let entries;
+  try {
+    entries = normalizeTranscript(JSON.parse(await readFileAsync(path.join(dataDir(), "transcript.json"), "utf8")));
+  } catch (error) {
+    if (error && error.code === "ENOENT") throw new Error("The transcript is empty.");
+    if (error instanceof SyntaxError) throw new Error("transcript.json could not be parsed.");
+    throw error;
+  }
+  if (!entries) throw new Error("transcript.json is not a valid transcript.");
+  if (entries.length === 0) throw new Error("The transcript is empty.");
+
+  const first = new Date(entries[0].at);
+  const last = new Date(entries[entries.length - 1].at);
+  const fromMic = entries.filter((entry) => entry.source === "mic").length;
+  const parts = splitForSend(formatTranscript(entries));
+  const url = `${API_BASE}/${encodeURIComponent(agentId())}/runs`;
+  return parts.map((part, index) => {
+    const heading =
+      parts.length === 1 ? "[Interview transcript]" : `[Interview transcript, part ${index + 1} of ${parts.length}]`;
+    const header =
+      index === 0
+        ? [
+            heading,
+            "",
+            `Session: ${first.toLocaleString()} to ${last.toLocaleTimeString()}`,
+            `Lines: ${entries.length} (${fromMic} from live speech recognition, which can mishear words; ${entries.length - fromMic} pasted in).`,
+            "Please give post-session feedback once all parts have arrived.",
+            "",
+          ]
+        : [heading, ""];
+    return { url, body: { prompt: { text: [...header, part].join("\n") } } };
+  });
+}
+
 function authHeader(apiKey) {
   return `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`;
 }
@@ -163,6 +199,23 @@ function isBusy(result) {
   return code === "agent_busy" || result.text.includes("agent_busy");
 }
 
+async function deliver(request, apiKey, { steer = false } = {}) {
+  let result = steer
+    ? await postRun(request.url, apiKey, { prompt: request.body.prompt, delivery: "steer" })
+    : await postRun(request.url, apiKey, request.body);
+  if (!steer && isBusy(result)) {
+    result = await postRun(request.url, apiKey, {
+      prompt: request.body.prompt,
+      delivery: "steer",
+    });
+  }
+  if (result.status < 200 || result.status >= 300) {
+    const detail = result.json?.error?.message ?? result.json?.message ?? result.text.slice(0, 300);
+    throw new Error(`Send failed (${result.status}): ${detail}`);
+  }
+  return result;
+}
+
 export async function sendWhiteboard({ dryRun = false } = {}) {
   const request = await buildRequest();
   if (dryRun) {
@@ -174,18 +227,20 @@ export async function sendWhiteboard({ dryRun = false } = {}) {
     };
   }
   const apiKey = await readApiKey();
-  let result = await postRun(request.url, apiKey, request.body);
-  if (isBusy(result)) {
-    result = await postRun(request.url, apiKey, {
-      prompt: request.body.prompt,
-      delivery: "steer",
-    });
-  }
-  if (result.status < 200 || result.status >= 300) {
-    const detail = result.json?.error?.message ?? result.json?.message ?? result.text.slice(0, 300);
-    throw new Error(`Send failed (${result.status}): ${detail}`);
-  }
+  const result = await deliver(request, apiKey);
   return { dryRun: false, status: result.status, response: result.json };
+}
+
+export async function sendTranscript({ dryRun = false } = {}) {
+  const requests = await buildTranscriptRequests();
+  if (dryRun) return { dryRun: true, parts: requests.length, requests };
+  const apiKey = await readApiKey();
+  let last;
+  for (let i = 0; i < requests.length; i += 1) {
+    // Part 1 starts (or steers) a run; later parts steer into it so they arrive together.
+    last = await deliver(requests[i], apiKey, { steer: i > 0 });
+  }
+  return { dryRun: false, status: last.status, parts: requests.length, response: last.json };
 }
 
 function printDryRun(result) {
@@ -211,10 +266,25 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 
 if (isMain) {
   const dryRun = process.argv.includes("--dry-run");
+  const transcript = process.argv.includes("--transcript");
   try {
-    const result = await sendWhiteboard({ dryRun });
-    if (result.dryRun) printDryRun(result);
-    else console.log(JSON.stringify({ ok: true, status: result.status, response: result.response }, null, 2));
+    const result = transcript ? await sendTranscript({ dryRun }) : await sendWhiteboard({ dryRun });
+    if (result.dryRun && transcript) {
+      console.log(
+        JSON.stringify(
+          {
+            dryRun: true,
+            method: "POST",
+            parts: result.parts,
+            partChars: result.requests.map((request) => request.body.prompt.text.length),
+            requests: result.requests,
+          },
+          null,
+          2,
+        ),
+      );
+    } else if (result.dryRun) printDryRun(result);
+    else console.log(JSON.stringify({ ok: true, status: result.status, parts: result.parts ?? 1, response: result.response }, null, 2));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

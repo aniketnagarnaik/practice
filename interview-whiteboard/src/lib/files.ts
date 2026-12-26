@@ -1,12 +1,21 @@
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { EMPTY_DIAGRAM, EMPTY_PNG, TIMER_MS, type TimerState, type WhiteboardState } from "./types";
+import { normalizeTranscript } from "../../scripts/transcript.mjs";
+import {
+  EMPTY_DIAGRAM,
+  EMPTY_PNG,
+  TIMER_MS,
+  type TimerState,
+  type TranscriptEntry,
+  type WhiteboardState,
+} from "./types";
 
 const NOTES_FILE = "notes.txt";
 const PNG_FILE = "diagram.png";
 const JSON_FILE = "diagram.json";
 const TIMER_FILE = "timer.json";
+const TRANSCRIPT_FILE = "transcript.json";
 
 function isProjectRoot(dir: string): boolean {
   try {
@@ -79,6 +88,16 @@ export async function readFileState(): Promise<WhiteboardState> {
   const pngBuf = await readOptional(PNG_FILE);
   const jsonBuf = await readOptional(JSON_FILE);
   const timerBuf = await readOptional(TIMER_FILE);
+  const transcriptBuf = await readOptional(TRANSCRIPT_FILE);
+
+  let transcript: TranscriptEntry[] = [];
+  if (transcriptBuf) {
+    try {
+      transcript = normalizeTranscript(JSON.parse(transcriptBuf.toString("utf8"))) ?? [];
+    } catch {
+      transcript = [];
+    }
+  }
 
   let diagram: unknown = EMPTY_DIAGRAM;
   if (jsonBuf) {
@@ -114,6 +133,7 @@ export async function readFileState(): Promise<WhiteboardState> {
     diagram,
     png: pngBuf && pngBuf.length > 0 ? pngBuf : EMPTY_PNG,
     timer,
+    transcript,
     updatedAt,
   };
 }
@@ -123,6 +143,7 @@ export async function writeFileState(input: {
   diagram: unknown;
   png: Buffer;
   timer: TimerState;
+  transcript?: TranscriptEntry[];
 }): Promise<void> {
   const updatedAt = new Date().toISOString();
   await atomicWrite(NOTES_FILE, input.notes);
@@ -132,4 +153,7 @@ export async function writeFileState(input: {
     TIMER_FILE,
     `${JSON.stringify({ remainingMs: input.timer.remainingMs, running: input.timer.running, updatedAt }, null, 2)}\n`,
   );
+  if (input.transcript) {
+    await atomicWrite(TRANSCRIPT_FILE, `${JSON.stringify(input.transcript, null, 2)}\n`);
+  }
 }

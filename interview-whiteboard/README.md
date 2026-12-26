@@ -40,3 +40,23 @@ To print the request without sending it:
 ```bash
 npm run send:dry-run
 ```
+
+## Session transcript
+
+The **Transcript** panel under the notes records the session with a time and a speaker on every line. It saves with the board to `whiteboard-data/transcript.json`. The text is also at http://localhost:3000/latest/transcript.txt.
+
+What it captures:
+
+- **Candidate (automatic):** press **Start mic** in Google Chrome and allow the microphone. Chrome's built-in speech recognition turns your speech into lines until you press **Stop**. Chrome sends the audio to Google's speech service, so you need a network connection.
+- **Interviewer (manual):** the interviewer speaks in Cursor's voice call, in another app. Chrome on a Mac cannot record another app's audio, and its speech recognition only hears the microphone. Copy the interviewer's lines from the Cursor chat and paste them under **Add interviewer lines**. Lines can start with a time, such as `[14:03:10] Interviewer: ...` or `2:05 PM Candidate: ...`. Lines without a speaker label count as Interviewer. Lines without a time are stamped when you add them.
+
+Wear headphones. On speakers, the microphone also picks up the interviewer and labels those words as Candidate. If that happens, set **Mic is** to Interviewer while the interviewer speaks, or delete the line with its × button.
+
+**Copy** puts the whole transcript on the clipboard. **Send transcript** sends it to the same agent as **Send to interviewer**, with the same API key. Each message is at most 50,000 characters. A longer transcript goes out as numbered parts.
+
+From the terminal:
+
+```bash
+npm run send:transcript
+npm run send:transcript:dry-run
+```
