@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "send": "node scripts/send-whiteboard.mjs",
-    "send:dry-run": "node scripts/send-whiteboard.mjs --dry-run"
+    "send:dry-run": "node scripts/send-whiteboard.mjs --dry-run",
+    "send:transcript": "node scripts/send-whiteboard.mjs --transcript",
+    "send:transcript:dry-run": "node scripts/send-whiteboard.mjs --transcript --dry-run"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",

@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { TranscriptEntry } from "@/lib/types";
+import { sortTranscript } from "../../scripts/transcript.mjs";
 import { ExcalidrawBoard } from "./ExcalidrawBoard";
+import { TranscriptPanel } from "./TranscriptPanel";
 
 const TIMER_MS = 45 * 60 * 1000;
 const SAVE_EVERY_MS = 3000;
@@ -56,8 +59,10 @@ export function WhiteboardApp() {
   const [status, setStatus] = useState("Loading…");
   const [localMode, setLocalMode] = useState(false);
   const [sendStatus, setSendStatus] = useState("");
+  const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const notesRef = useRef(notes);
+  const transcriptRef = useRef(transcript);
   const timerRef = useRef(timer);
   const sceneRef = useRef<Scene | null>(scene);
   const readyRef = useRef(false);
@@ -72,6 +77,9 @@ export function WhiteboardApp() {
   useEffect(() => {
     timerRef.current = timer;
   }, [timer]);
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
   useEffect(() => {
     sceneRef.current = scene;
   }, [scene]);
@@ -137,6 +145,7 @@ export function WhiteboardApp() {
           diagram: currentScene(),
           pngBase64,
           timer: timerRef.current,
+          transcript: transcriptRef.current,
         }),
       });
       if (!response.ok) {
@@ -187,9 +196,11 @@ export function WhiteboardApp() {
           notes: string;
           diagram: Scene;
           timer: TimerState;
+          transcript?: TranscriptEntry[];
         };
         if (cancelled) return;
         setNotes(data.notes ?? "");
+        setTranscript(Array.isArray(data.transcript) ? data.transcript : []);
         setScene({
           elements: Array.isArray(data.diagram?.elements) ? data.diagram.elements : [],
           appState: data.diagram?.appState ?? {},
@@ -259,25 +270,49 @@ export function WhiteboardApp() {
     markDirty();
   };
 
-  const sendToInterviewer = async () => {
-    setSendStatus("Sending…");
+  const flushSave = async () => {
+    for (let i = 0; i < 50 && savingRef.current; i += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
+    dirtyRef.current = true;
+    await saveNowRef.current();
+  };
+
+  const postSend = async (what: "whiteboard" | "transcript"): Promise<string> => {
     try {
-      dirtyRef.current = true;
-      await saveNowRef.current();
+      await flushSave();
       const response = await fetch("/api/send", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ what }),
       });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setSendStatus(data.error ?? "Send failed");
-        return;
-      }
-      setSendStatus("Sent");
+      const data = (await response.json()) as { error?: string; parts?: number };
+      if (!response.ok) return data.error ?? "Send failed";
+      return data.parts && data.parts > 1 ? `Sent in ${data.parts} parts` : "Sent";
     } catch {
-      setSendStatus("Send failed");
+      return "Send failed";
     }
+  };
+
+  const sendToInterviewer = async () => {
+    setSendStatus("Sending…");
+    setSendStatus(await postSend("whiteboard"));
+  };
+
+  const addTranscript = useCallback(
+    (added: TranscriptEntry[]) => {
+      setTranscript((prev) => sortTranscript([...prev, ...added]));
+      markDirty();
+    },
+    [markDirty],
+  );
+  const removeTranscriptLine = (id: string) => {
+    setTranscript((prev) => prev.filter((entry) => entry.id !== id));
+    markDirty();
+  };
+  const clearTranscript = () => {
+    setTranscript([]);
+    markDirty();
   };
 
   return (
@@ -320,19 +355,30 @@ export function WhiteboardApp() {
             <div className="board-loading">Loading board…</div>
           )}
         </section>
-        <section className="notes" aria-label="Interview notes">
-          <label htmlFor="notes">Notes</label>
-          <textarea
-            id="notes"
-            value={notes}
-            disabled={!ready}
-            onChange={(event) => {
-              setNotes(event.target.value);
-              markDirty();
-            }}
-            placeholder="Requirements, APIs, estimates, tradeoffs…"
-          />
-        </section>
+        <aside className="side">
+          <section className="notes" aria-label="Interview notes">
+            <label htmlFor="notes">Notes</label>
+            <textarea
+              id="notes"
+              value={notes}
+              disabled={!ready}
+              onChange={(event) => {
+                setNotes(event.target.value);
+                markDirty();
+              }}
+              placeholder="Requirements, APIs, estimates, tradeoffs…"
+            />
+          </section>
+          {ready ? (
+            <TranscriptPanel
+              entries={transcript}
+              onAdd={addTranscript}
+              onRemove={removeTranscriptLine}
+              onClear={clearTranscript}
+              onSend={localMode ? () => postSend("transcript") : null}
+            />
+          ) : null}
+        </aside>
       </main>
     </div>
   );

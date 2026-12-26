@@ -83,13 +83,18 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 400px;
 }
 
 .board,
-.notes {
+.side {
   min-height: 0;
   background: var(--panel);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
 }
 
 .board {
@@ -110,6 +115,8 @@ body {
 }
 
 .notes {
+  flex: 1 1 40%;
+  min-height: 140px;
   display: flex;
   flex-direction: column;
   padding: 12px;
@@ -130,10 +137,147 @@ body {
   line-height: 1.4;
 }
 
+.transcript {
+  flex: 1 1 60%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.transcript h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.transcript-head,
+.transcript-controls,
+.transcript-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.transcript-meta,
+.mic-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.transcript button {
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.transcript button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.record-button.recording {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.speaker-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.transcript-lines {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.transcript-empty {
+  color: var(--muted);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 58px 78px minmax(0, 1fr) 18px;
+  gap: 4px;
+  padding: 3px 0;
+}
+
+.line time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.line .speaker {
+  font-weight: 700;
+}
+
+.line-candidate .speaker {
+  color: var(--accent);
+}
+
+.line-interviewer .speaker {
+  color: #047857;
+}
+
+.line-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line-interim .line-text {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.transcript .line-remove {
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  visibility: hidden;
+}
+
+.line:hover .line-remove,
+.line-remove:focus-visible {
+  visibility: visible;
+}
+
+.transcript-import summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.transcript-import textarea {
+  display: block;
+  width: 100%;
+  height: 90px;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  padding: 6px;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
 @media (max-width: 800px) {
   .workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(360px, 1fr) 220px;
+    grid-template-rows: minmax(360px, 1fr) auto;
+  }
+
+  .side {
+    min-height: 640px;
   }
 
   .board {

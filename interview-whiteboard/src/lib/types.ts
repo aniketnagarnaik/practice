@@ -22,10 +22,19 @@ export type TimerState = {
   running: boolean;
 };
 
+export type TranscriptEntry = {
+  id: string;
+  at: string;
+  speaker: "candidate" | "interviewer";
+  text: string;
+  source: "mic" | "import";
+};
+
 export type WhiteboardState = {
   notes: string;
   diagram: unknown;
   png: Buffer;
   timer: TimerState;
+  transcript: TranscriptEntry[];
   updatedAt: string;
 };

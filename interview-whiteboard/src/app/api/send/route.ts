@@ -10,11 +10,18 @@ export async function POST(request: Request) {
   if (!allowStateChange(request)) {
     return Response.json({ error: "forbidden" }, { status: 403, headers: noStoreHeaders("application/json") });
   }
+  let what = "whiteboard";
   try {
-    const { sendWhiteboard } = await import("../../../../scripts/send-whiteboard.mjs");
-    const result = await sendWhiteboard({ dryRun: false });
+    const body = (await request.json()) as { what?: unknown };
+    if (body?.what === "transcript") what = "transcript";
+  } catch {
+    // An empty body sends the whiteboard.
+  }
+  try {
+    const { sendTranscript, sendWhiteboard } = await import("../../../../scripts/send-whiteboard.mjs");
+    const result = what === "transcript" ? await sendTranscript({ dryRun: false }) : await sendWhiteboard({ dryRun: false });
     return Response.json(
-      { ok: true, status: result.status, response: result.response },
+      { ok: true, status: result.status, parts: "parts" in result ? result.parts : 1 },
       { headers: noStoreHeaders("application/json") },
     );
   } catch (error) {

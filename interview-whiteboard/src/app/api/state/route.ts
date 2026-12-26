@@ -8,7 +8,9 @@ import {
   noStoreHeaders,
   readState,
   writeState,
+  type TranscriptEntry,
 } from "@/lib/whiteboard";
+import { normalizeTranscript } from "../../../../scripts/transcript.mjs";
 
 export const runtime = "nodejs";
 
@@ -21,6 +23,7 @@ export async function GET(request: Request) {
       notes: state.notes,
       diagram: state.diagram,
       timer: state.timer,
+      transcript: state.transcript,
       updatedAt: state.updatedAt,
     },
     { headers: noStoreHeaders("application/json") },
@@ -49,7 +52,17 @@ export async function POST(request: Request) {
     diagram?: unknown;
     pngBase64?: unknown;
     timer?: { remainingMs?: unknown; running?: unknown };
+    transcript?: unknown;
   };
+
+  let transcript: TranscriptEntry[] | undefined;
+  if (payload.transcript !== undefined) {
+    const normalized = normalizeTranscript(payload.transcript);
+    if (!normalized) {
+      return Response.json({ error: "invalid transcript" }, { status: 400, headers: noStoreHeaders("application/json") });
+    }
+    transcript = normalized;
+  }
 
   if (typeof payload.notes !== "string" || payload.notes.length > MAX_NOTES_CHARS) {
     return Response.json({ error: "invalid notes" }, { status: 400, headers: noStoreHeaders("application/json") });
@@ -84,6 +97,7 @@ export async function POST(request: Request) {
     diagram: payload.diagram,
     png,
     timer: { remainingMs: Math.round(remainingMs), running: running && remainingMs > 0 },
+    transcript,
   });
 
   return Response.json({ ok: true, updatedAt: new Date().toISOString() }, { headers: noStoreHeaders("application/json") });
